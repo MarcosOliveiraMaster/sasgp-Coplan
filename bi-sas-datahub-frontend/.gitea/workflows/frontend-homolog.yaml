@@ -1,0 +1,89 @@
+name: BI Coplan Frontend Workflow
+run-name: ${{ gitea.actor }} is building
+on:
+  push:
+    branches:
+      - homolog
+
+jobs:
+  build:
+    runs-on: homolog
+    container:
+      image: catthehacker/ubuntu:act-latest
+    strategy:
+      matrix:
+        node-version: [20]
+
+    steps:
+      - name: Copy repository
+        uses: actions/checkout@v3
+
+      - name: Setup node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{matrix.node-version}}
+          check-latest: true
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm install --legacy-peer-deps
+          apt-get -y update && apt-get --no-install-recommends -y install rsync          
+
+      - name: Create .env file
+        run: |
+          touch .env
+
+          echo PORT="/" >> .env
+
+          echo REACT_APP_API_URL=https://bi-api.coplan.inf.br/ >> .env
+          echo REACT_APP_API_AURORA_URL=https://api.aurorabot.coplan.inf.br/ >> .env
+          echo REACT_APP_API_TRELLO_URL=https://api.trello.com/1/ >> .env
+          echo REACT_APP_API_TRELLO_KEY=665e0d0c1caceecd82ceee99058a69a8 >> .env
+          echo REACT_APP_API_TRELLO_TOKEN=ATTA0dc2399df5e79f84af31db349fb588536ebae2b3f3d5a8d1e47afcb0475fe87e99D2EBCF >> .env          
+
+      - name: Build react
+        run: |
+          npm run build          
+
+      - name: Send artifacts using rsync
+        uses: easingthemes/ssh-deploy@main
+        with:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          ARGS: '-azrqh --delete -i'
+          SOURCE: /build/
+          REMOTE_HOST: 10.255.255.175
+          REMOTE_USER: node
+          # TARGET: /home/node/${{ gitea.ref_name }}
+          TARGET: /var/www/frontend
+          # SCRIPT_BEFORE: |
+          #   whoami
+          #   ls -al
+          # SCRIPT_AFTER: |
+          #   whoami
+          #   ls -al
+
+      - name: Deploy to production
+        uses: appleboy/ssh-action@master
+        with:
+          host: 10.255.255.175
+          username: node
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            ls -al
+            # export NVM_DIR="$HOME/.nvm"
+            # [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+            # [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+
+            # #exec bash \-l
+
+            # pm2 restart ${{ gitea.ref_name }}-backend --update-env
+
+            # cd ~/${{ gitea.ref_name }}/backend
+            # npm run typeorm migration:run -- -d src/@infra/database/typeorm/migration.config
+
+# add line to redeploy
+# add line to redeploy

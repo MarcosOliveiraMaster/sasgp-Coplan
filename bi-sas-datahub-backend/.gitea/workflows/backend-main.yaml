@@ -1,0 +1,120 @@
+name: BI Coplan Backend Workflow
+run-name: ${{ gitea.actor }} is building
+on:
+  push:
+    branches:
+      - main
+      # - develop
+    # paths:
+    #   - "backend/**"
+    #   - ".gitea/workflows/backend**"
+
+jobs:
+  build:
+    runs-on: prod
+    container:
+      image: catthehacker/ubuntu:act-latest
+    # env:
+    # working-directory: backend
+    strategy:
+      matrix:
+        node-version: [20]
+    # defaults:
+    # run:
+    # working-directory: backend
+
+    steps:
+      - name: Copy repository
+        uses: actions/checkout@v3
+
+      - name: Setup node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{matrix.node-version}}
+          check-latest: true
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm install -g husky
+          # NODE_ENV=production npm ci
+          npm install
+          apt-get -y update && apt-get --no-install-recommends -y install rsync
+
+      - name: Create .env file
+        run: |
+          touch .env
+
+          echo TZ=America/Cuiaba
+
+          echo NODE_ENV=production >> .env
+
+          echo PORT=3000 >> .env
+          echo JWT_SECRET=${{ secrets.JWT_SECRET }} >> .env
+          
+          ELASTIC_APM_SERVICE_NAME=bi-datahub
+          ELASTIC_APM_SECRET_TOKEN=${{ secrets.ELASTIC_APM_SECRET_TOKEN }} >> .env
+          ELASTIC_APM_SERVER_URL=http://127.0.0.1:8200
+          ELASTIC_APM_VERIFY_SERVER_CERT=false
+
+          echo DATABASE_URL=postgresql://coplan:${{ secrets.INTERNAL_BD_PASSWORD }}@10.255.152.15:5432/datahub >> .env
+
+          echo INTERNAL_BD_HOST=10.255.152.15 >> .env
+          echo INTERNAL_BD_PORT=5432 >> .env
+          echo INTERNAL_BD_NAME=datahub >> .env
+          echo INTERNAL_BD_USER=coplan >> .env
+          echo INTERNAL_BD_PASSWORD=${{ secrets.INTERNAL_BD_PASSWORD }} >> .env
+
+          echo CLIENTE_MAIS_DB_HOST=10.255.152.13 >> .env
+          echo CLIENTE_MAIS_DB_PORT=5432 >> .env
+          echo CLIENTE_MAIS_DB=clientemais >> .env
+          echo CLIENTE_MAIS_DB_USER=coplan >> .env
+          echo CLIENTE_MAIS_DB_PASSWORD=${{ secrets.CLIENTE_MAIS_DB_PASSWORD }} >> .env
+
+          echo CONSISA_DB_HOST=192.168.1.33 >> .env
+          echo CONSISA_DB_PORT=5050 >> .env
+          echo CONSISA_DB_PATH='C:\Consisanet\banco\CONSISANET.FDB' >> .env
+          echo CONSISA_DB_USER=SYSDBA >> .env
+          echo CONSISA_DB_PASSWORD=${{ secrets.CONSISA_DB_PASSWORD }} >> .env
+
+      # - name: Prepare CI database
+      #   working-directory: ${{env.working-directory}}
+      #   run: |
+      #     npm run typeorm migration:run -- -d src/@infra/database/typeorm/migration.config
+      #     ts-node node_modules/typeorm-extension/bin/cli.cjs seed:run -d src/@infra/database/typeorm/datasource
+
+      # - name: Run tests
+      #   working-directory: ${{env.working-directory}}
+      #   run: npm run test
+
+      - name: Send artifacts using rsync
+        uses: easingthemes/ssh-deploy@main
+        with:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          ARGS: "-azrqh --delete -i"
+          SOURCE: /
+          REMOTE_HOST: 10.255.252.175
+          REMOTE_USER: node
+          # TARGET: /home/node/${{ gitea.ref_name }}
+          TARGET: /var/www/backend
+          # SCRIPT_BEFORE: |
+          #   whoami
+          #   ls -al
+          # SCRIPT_AFTER: |
+          #   whoami
+          #   ls -al
+
+      - name: Deploy to production
+        uses: appleboy/ssh-action@master
+        with:
+          host: 10.255.252.175
+          username: node
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            cd /var/www/backend
+            chown -R node:www-data ./*
+            npm run build
+            sudo systemctl restart node

@@ -1,0 +1,397 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum IntegrationsProcess {
+  SERVICES_SYNC
+  EMPLOYEES_SYNC
+  ABSENCES_INFO_SYNC
+  COPLAN_CLIENTS_SYNC
+  DEV_INFO_SYNC
+  USERS_SYNC
+  DEVS_SYNC
+  SERVICES_PLANNING_SYNC
+  EMPLOYEES_CLIENTEMAIS_SYNC
+  CALL_SYNC
+  TRAMITE_SYNC
+  PRODUCTS_SYNC
+
+  @@map("integrations_process")
+}
+
+enum IntegrationsStatus {
+  SUCCESS
+  ERROR
+
+  @@map("integrations_status")
+}
+
+enum TramiteAcao {
+  CRIADO
+  VINCULADO
+  REJEITADO
+  APROVACAO
+  APROVADO
+  NAO_APROVADO
+  CANCELADO
+  CONCLUIDO
+  AVALIADO
+  DEVOLVIDO
+  DESENVOLVIMENTO
+  MENSAGEM
+  ENTREGUE
+  TESTE
+  TESTANDO
+  TESTADO
+  VISUALIZADO
+  PLANEJAR
+  DES_INICIADO
+  DES_FINALIZADO
+  DES_PARALIZADO
+  ENTREGAR
+  DEVOLVER_DEV
+  ANALISANDO
+  RESPOSTA
+  DEVOLVIDO_PROD
+  DEVOLVER_ANALISE
+}
+
+enum CustoTipo {
+  PREVISTO
+  REALIZADO
+}
+
+enum CustoCategoria {
+  VIAGEM
+  FOLHA
+  DEMAIS
+}
+
+model IntegrationLog {
+  id              String              @id @default(uuid())
+  startTime       DateTime            @map("start_time")
+  endTime         DateTime            @default(now()) @map("end_time")
+  successQuantity Int                 @map("success_quantity")
+  failQuantity    Int                 @map("fail_quantity")
+  process         IntegrationsProcess
+  status          IntegrationsStatus
+  errorMessage    String?             @map("error_message")
+
+  @@map("integration_log")
+}
+
+model Services {
+  id                        Int       @id
+  source                    String?
+  extId                     String?   @map("ext_id")
+  setor                     String?
+  setorId                   Int?      @map("setor_id")
+  agente                    String?
+  agenteId                  Int?      @map("agente_id")
+  cliente                   String?
+  clienteId                 Int?      @map("cliente_id")
+  tipo                      String?
+  data                      DateTime?
+  situacao                  String?
+  dataFim                   DateTime? @map("data_fim")
+  respondida                Boolean?
+  nota                      Int?
+  duracao                   Int?
+  espera                    Int?
+  situacaoDesc              String?   @map("situacao_desc")
+  createdAt                 DateTime? @map("created_at")
+  updatedAt                 DateTime? @map("updated_at")
+  deletedAt                 DateTime? @map("deleted_at")
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("services")
+}
+
+model ServicesInfo {
+  id                         String    @id
+  assuntoID                  Int?      @map("assunto_id")
+  nomeAtendente              String?   @map("nome_atendente")
+  usuarioID                  Int?      @map("usuario_id")
+  cpfCnpj                    String?   @map("cpf_cnpj")
+  atendenteEmail             String?   @map("atendente_email")
+  dataAtendimento            DateTime? @map("data_atendimento")
+  dataFinalizacaoAtendimento DateTime? @map("data_finalizacao_atendimento")
+  situacaoAtendimentoID      Int?      @map("situacao_atendimento_id")
+  situacaoAtendimento        String?   @map("situacao_atendimento")
+  tempoAtendimento           String?   @map("tempo_atendimento")
+  tempoAtendimentoInt        Float?    @map("tempo_atendimento_int")
+  clienteID                  Int?      @map("cliente_id")
+  atendimentoNota            Float?    @map("atendimento_nota")
+  descricao                  String?
+  canalAtendimentoID         Int?      @map("canal_atendimento_id")
+  canalAtendimento           String?   @map("canal_atendimento")
+  produto                    String?
+  produtoID                  Int?      @map("produto_id")
+  dataIntegracao             DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao  DateTime? @updatedAt @map("data_atualizacao_integracao")
+  vinculadoPor               Int?      @map("vinculado_por")
+  analisePor                 Int?      @map("analise_por")
+  desenvolvimentoPor         Int?      @map("desenvolvimento_por")
+
+  @@map("services_info")
+}
+
+model CoplanClienteInfo {
+  id                        Int       @id
+  nomeCliente               String?   @map("nome_cliente")
+  siglaCliente              String?   @map("sigla_cliente")
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("coplan_cliente_info")
+}
+
+model EmployesInfo {
+  id                        String    @id @default(uuid())
+  codEmpresa                Int?      @map("cod_empresa")
+  descEmpresa               String?   @map("desc_empresa")
+  descFantasia              String?   @map("desc_fantasia")
+  codFilial                 Int?      @map("cod_filial")
+  descFilial                String?   @map("desc_filial")
+  numRegistro               String?   @map("num_registro")
+  codNegocio                Int?      @map("cod_negocio")
+  descNegocio               String?   @map("desc_negocio")
+  codCentro                 Int?      @map("cod_centro")
+  descCentro                String?   @map("desc_centro")
+  codDepartamento           Int?      @map("cod_departamento")
+  descDepartamento          String?   @map("desc_departamento")
+  codSetor                  Int?      @map("cod_setor")
+  descSetor                 String?   @map("desc_setor")
+  codFuncao                 Int?      @map("cod_funcao")
+  descFuncao                String?   @map("desc_funcao")
+  codEmpregado              Int?      @unique @map("cod_empregado")
+  nomeEmpregado             String?   @map("nome_empregado")
+  dataAdmissao              DateTime? @map("data_admissao")
+  numCPF                    String?   @map("num_cpf")
+  vlrRemuneracao            Float?    @map("vlr_remuneracao")
+  numHoraSemanal            Float?    @map("num_hora_semanal")
+  numHoraMensal             Float?    @map("num_hora_mensal")
+  dataDesligamento          DateTime? @map("data_desligamento")
+  codIniciativaRecisao      Int?      @map("cod_iniciativa_recisao")
+  descIniciativaRecisao     String?   @map("desc_iniciativa_recisao")
+  codMotivoRecisao          Int?      @map("cod_motivo_recisao")
+  descMotivoRecisao         String?   @map("desc_motivo_recisao")
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("employes_info")
+}
+
+model EmployeesAbsencesInfo {
+  id                          String    @id @default(uuid())
+  codEmpresa                  Int?      @map("cd_empresa")
+  codEmpregado                Int?      @map("cd_empregado")
+  codHistoricoAfast           Int?      @map("cd_historicoafast")
+  codFilial                   Int?      @map("cd_filial")
+  nomeEmpregado               String?   @map("nm_empregado")
+  stSuspendeContrato          String?   @map("st_suspendecontrato")
+  descSuspendeContrato        String?   @map("ds_suspendecontrato")
+  tpDiasCargoEmpresa          String?   @map("tp_diascargoempresa")
+  descDiasCargoEmpresa        String?   @map("ds_diascargoempresa")
+  dataInicioAfast             DateTime? @map("dt_inicioafast")
+  dataFimAfast                DateTime? @map("dt_fimafast")
+  codAfastamento              Int?      @map("cd_afastamento")
+  codLegalSitaFast            String?   @map("cd_legalsitafast")
+  descSituacao                String?   @map("ds_situacao")
+  codAfastGFIP                Int?      @map("cd_afastgfip")
+  codLegalAfast               String?   @map("cd_legalafast")
+  descMovGFIPAfast            String?   @map("ds_movgfipafast")
+  codRetornoGFIP              Int?      @map("cd_retornogfip")
+  codLegalRet                 String?   @map("cd_legalret")
+  descMovGFIPRet              String?   @map("ds_movgfipret")
+  dataReqBeneficio            DateTime? @map("dt_reqbeneficio")
+  nrHorasAfast                Float?    @map("nr_horasafast")
+  tpIndPGToPrev               String?   @map("tp_indpgtoprev")
+  descIndPGToPrev             String?   @map("ds_indpgtoprev")
+  vlDecimoPGToPrev            Float?    @map("vl_decimopgtoprev")
+  dateBaixaServMilitar        DateTime? @map("dt_baixaservmilitar")
+  codTabAfastamentoRais       Int?      @map("cd_tabafastamentorais")
+  codTabMotivoAfastEsocial    Int?      @map("cd_tabmotivoafastesocial")
+  codTabMotivoAfastEsocialAnt Int?      @map("cd_tabmotivoafastesocialant")
+  descObservacaoRetorno       String?   @map("ds_observacaoretorno")
+  tpAcidenteTransito          Int?      @map("tp_acidentetransito")
+  descAcidenteTransito        String?   @map("ds_acidentetransito")
+  stAtestadoMedico            String?   @map("st_atestadomedico")
+  descAtestadoMedico          String?   @map("ds_atestadomedico")
+  tpOnusRemuneracao           String?   @map("tp_onusremuneracao")
+  descOnusRemuneracao         String?   @map("ds_onusremuneracao")
+  dateAltMotivoEsocial        DateTime? @map("dt_altmotivoesocial")
+  dateCadastroUsuario         DateTime? @map("dt_cadastrousuario")
+  codUsuarioCadastro          String?   @map("cd_usuariocadastro")
+  dateUltimaAlt               DateTime? @map("dt_ultimaalt")
+  codUsuarioUltimaAlt         String?   @map("cd_usuarioultimaalt")
+  tpVinculo                   String?   @map("tp_vinculo")
+  descVinculo                 String?   @map("ds_vinculo")
+  descMotivoAfast             String?   @map("ds_motivoafast")
+  nrEsocialHash               String?   @map("nr_esocialhash")
+  codCrmMedico                String?   @map("cd_crmmedico")
+  nrCid                       String?   @map("nr_cid")
+  stObito                     String?   @map("st_obito")
+  descObito                   String?   @map("ds_obito")
+  nrCnpjSindicato             String?   @map("nr_cnpjsindicato")
+  stConcessaoBeneficio        String?   @map("st_concessaobeneficio")
+  descConcessaoBeneficio      String?   @map("ds_concessaobeneficio")
+  codLegalSocial              String?   @map("cd_legalesocial")
+  codLegalAfastRais           String?   @map("cd_legalafastrais")
+  nomeMedico                  String?   @map("nm_medico")
+  dataIntegracao              DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao   DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("employees_absences_info")
+}
+
+model DevAtendimentoInfo {
+  planejamentoID         Int       @id @map("planejamento_id")
+  atendimentoID          Int?      @map("atendimento_id")
+  usuarioID              Int?      @map("usuario_id")
+  nomePessoa             String?   @map("nome_pessoa")
+  dataInicioPlanejamento DateTime? @map("data_inicio_planejamento")
+  tempoPlanejamento      String?   @map("tempo_planejamento")
+  cargaHorariaPlanejada  Float?    @map("carga_horaria_planejada")
+  dataFimPlanejamento    DateTime? @map("data_fim_planejamento")
+
+  @@map("dev_atendimento_info")
+}
+
+model Usuario {
+  pessoaID                  String    @id @default(uuid()) @map("pessoa_id")
+  nomePessoa                String?   @map("nome_pessoa")
+  cpfCnpj                   String?   @map("cpf_cnpj")
+  email                     String?
+  usuarioID                 Int?      @map("usuario_id")
+  login                     String    @unique
+  senha                     String
+  dataMudancaSenha          DateTime? @map("data_mudanca_senha")
+  ativo                     Boolean
+  permissoes                String
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("usuarios")
+}
+
+model Devs {
+  pessoaID                  Int       @id @map("pessoa_id")
+  pessoaCodigo              Int?      @map("pessoa_codigo")
+  usuarioID                 Int       @unique @map("usuario_id")
+  nome                      String?
+  cpfCnpj                   String?   @map("cpf_cnpj")
+  email                     String?
+  ativo                     Boolean?
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("devs")
+}
+
+model ServicesPlanning {
+  id                        String    @id
+  atendimentoID             String    @map("atendimento_id")
+  devID                     Int?      @map("dev_id")
+  dataPlanejamento          DateTime? @map("data_planejamento")
+  tempoPlanejamento         Float?    @map("tempo_planejamento")
+  situacaoPlanejamento      Int?      @map("situacao_planejamento")
+  dataInicioPlanejamento    DateTime? @map("data_inicio_planejamento")
+  dataIntegracao            DateTime  @default(now()) @map("data_integracao")
+  dataAtualizacaoIntegracao DateTime? @updatedAt @map("data_atualizacao_integracao")
+
+  @@map("services_planning")
+}
+
+model IntegrationsControl {
+  id          String              @id @default(uuid())
+  lastRunDate DateTime            @default(now()) @map("last_run_date")
+  integration IntegrationsProcess @unique
+  isRunning   Boolean             @default(false) @map("is_running")
+  isActive    Boolean             @default(true) @map("is_active")
+
+  @@map("integrations_control")
+}
+
+model EmployeesClienteMais {
+  usuarioID   Int      @id @map("usuario_id")
+  pessoaID    Int?     @unique @map("pessoa_id")
+  pessoaNome  String?  @map("pessoa_nome")
+  cpfCnpj     String?  @map("cpf_cnpj")
+  email       String?
+  tipoUsuario Int?     @map("tipo_usuario")
+  inativo     Boolean?
+
+  @@map("employees_cliente_mais")
+}
+
+model Ligacao {
+  id       String   @id @default(uuid()) @map("ligacao_id")
+  idApi    String?  @map("id_api")
+  data     DateTime
+  origem   String
+  destino  String?
+  duracao  Int
+  tarifado Int
+  status   String
+  valor    Float
+
+  @@unique([data, origem])
+  @@map("ligacao")
+}
+
+model Tramite {
+  id                Int         @id
+  serviceInfoId     String      @map("service_info_id")
+  mensagem          String?
+  tramiteAcaoCodigo Int         @map("tramite_acao_codigo")
+  tramiteAcao       TramiteAcao @map("tramite_acao")
+  dataTramite       DateTime    @map("data_tramite")
+  usuarioTramite    Int?        @map("usuario_tramite")
+
+  @@map("tramite")
+}
+
+model IntegrationErrorLogs {
+  id         String              @id @default(uuid())
+  registerID String              @map("register_id")
+  message    String
+  process    IntegrationsProcess
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  @@map("integration_error_logs")
+}
+
+model Custo {
+  id        Int            @id @default(autoincrement())
+  mes       String
+  tipo      CustoTipo
+  categoria CustoCategoria
+  valor     Float
+
+  @@unique([mes, tipo, categoria])
+  @@map("custo")
+}
+
+model Product {
+  id              Int       @id
+  nome            String    @unique
+  chave           String?   @unique
+  index           Int?
+  iconBase64      String?   @map("icon_base_64")
+  colorCode       String?   @map("color_code")
+  produtoAtivo    Boolean?  @map("produto_ativo")
+  dataCadastro    DateTime  @map("data_cadastro")
+  dataAtualizacao DateTime? @map("data_atualizacao")
+
+  @@map("products")
+}
