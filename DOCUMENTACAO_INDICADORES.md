@@ -1,221 +1,93 @@
 # Documentação dos Indicadores — Página Inicial (Dashboard)
 
-> Repositório: `bi-sas-datahub-frontend` / `bi-sas-datahub-backend`
-> Seções analisadas: **Análise Mensal dos Atendimentos** e **Estoque por Ano**
-
----
-
-## Sumário
-
-1. [Modelo de Dados Base](#1-modelo-de-dados-base)
-2. [Status de Atendimento — Tabela de Referência](#2-status-de-atendimento--tabela-de-referência)
-3. [Seção: Análise Mensal dos Atendimentos](#3-seção-análise-mensal-dos-atendimentos)
-   - [1. Duração Média](#indicador-1-duração-média)
-   - [2. Nota Média](#indicador-2-nota-média)
-   - [3. Atendimentos Mensais](#indicador-3-atendimentos-mensais)
-   - [4. Finalizados Mensais](#indicador-4-finalizados-mensais)
-   - [5. Estoque Mensal](#indicador-5-estoque-mensal)
-   - [6. Total Acumulado](#indicador-6-total-acumulado)
-   - [Taxa de Crescimento (GrowthRate)](#taxa-de-crescimento-growthrate)
-4. [Seção: Estoque por Ano](#4-seção-estoque-por-ano)
-   - [Novos](#série-1-novos)
-   - [Finalizados](#série-2-finalizados)
-   - [Estoque](#série-3-estoque)
-   - [Acumulado](#série-4-acumulado)
-5. [Diferença entre Estoque e Acumulado](#5-diferença-entre-estoque-e-acumulado)
-6. [Filtros Disponíveis](#6-filtros-disponíveis)
-7. [Fluxo de Dados — Arquitetura](#7-fluxo-de-dados--arquitetura)
+Repositório: bi-sas-datahub-frontend / bi-sas-datahub-backend
+Seções analisadas: **Análise Mensal dos Atendimentos** e **Estoque por Ano**
 
 ---
 
 ## 1. Modelo de Dados Base
 
-Todos os indicadores são calculados sobre a tabela `services_info` do banco de dados interno.
+Todos os indicadores são calculados sobre a tabela **services_info** do banco de dados interno. Os campos relevantes para os indicadores da página inicial são:
 
-**Arquivo:** `bi-sas-datahub-backend/prisma/schema.prisma` (linhas 119–146)
-
-```prisma
-model ServicesInfo {
-  id                         String    @id
-  nomeAtendente              String?   @map("nome_atendente")
-  dataAtendimento            DateTime? @map("data_atendimento")          // Data de abertura do atendimento
-  dataFinalizacaoAtendimento DateTime? @map("data_finalizacao_atendimento") // Data de conclusão
-  situacaoAtendimentoID      Int?      @map("situacao_atendimento_id")   // STATUS (chave de todos os filtros)
-  tempoAtendimentoInt        Float?    @map("tempo_atendimento_int")     // Duração em MINUTOS
-  atendimentoNota            Float?    @map("atendimento_nota")          // Nota (1–5)
-  canalAtendimento           String?   @map("canal_atendimento")         // "OS", "Chat", "LIGACAO"
-  produto                    String?                                     // Nome do produto/sistema
-  produtoID                  Int?      @map("produto_id")
-
-  @@map("services_info")
-}
-```
-
-**Como o `tempoAtendimentoInt` é gerado:**
-
-```typescript
-// bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
-// linha 374
-tempoAtendimentoInt: Number(service.atendimento_online_tempo) / 60,
-// O campo original vem em SEGUNDOS; divide por 60 para armazenar em MINUTOS.
-```
+| Campo | Tipo | Descrição |
+|-------|------|-----------|
+| data_atendimento | DateTime | Data e hora em que o atendimento foi **aberto/criado** |
+| data_finalizacao_atendimento | DateTime | Data e hora em que o atendimento foi **concluído** |
+| situacao_atendimento_id | Integer | **Status atual** do atendimento (chave de todos os filtros) |
+| tempo_atendimento_int | Float | Duração do atendimento em **minutos** (campo derivado: tempo original em segundos ÷ 60) |
+| atendimento_nota | Float | **Nota de avaliação** do cliente, de 1 a 5 |
+| canal_atendimento | String | Canal de entrada: OS, Chat ou LIGACAO |
+| produto | String | Nome do produto/sistema relacionado |
 
 ---
 
 ## 2. Status de Atendimento — Tabela de Referência
 
-O campo `situacao_atendimento_id` (INTEGER) controla o estado do atendimento.
-Os IDs abaixo aparecem nos filtros do código:
+O campo `situacao_atendimento_id` controla o estado do atendimento e define como cada registro é contado nos indicadores.
 
 | ID | Papel no sistema | Conta como "Finalizado"? | Excluído do "Acumulado"? |
 |----|-----------------|:---:|:---:|
-| 5  | Finalizado/Concluído | ✅ | ❌ |
-| 9  | Cancelado/Arquivado | ❌ | ✅ |
-| 10 | Encerrado | ✅ | ✅ |
-| 12 | Encerrado (variante) | ✅ | ✅ |
-| 14 | Encerrado (variante) | ✅ | ✅ |
-| 19 | Concluído definitivo | ✅ | ✅ |
-| demais | Em aberto/Em andamento | ❌ | ❌ |
+| 5  | Finalizado/Concluído | Sim | Não |
+| 9  | Cancelado/Arquivado | Não | Sim |
+| 10 | Encerrado | Sim | Sim |
+| 12 | Encerrado (variante) | Sim | Sim |
+| 14 | Encerrado (variante) | Sim | Sim |
+| 19 | Concluído definitivo | Sim | Sim |
+| demais | Em aberto/Em andamento | Não | Não |
 
-> **Nota:** O status **9** é especial — é excluído do Acumulado (como se fosse finalizado), mas não é contabilizado nas consultas de "Finalizados" para fins de comparativo. Isso indica que representa atendimentos cancelados/descartados que não devem aparecer nem como pendentes nem como concluídos com sucesso.
+> **Nota:** O status 9 é especial — representa atendimentos cancelados ou descartados. Ele é excluído do Acumulado (não aparece como pendente), mas também não entra na contagem de "Finalizados com sucesso", pois não representa uma conclusão regular do atendimento.
 
-**Referência no código:**
+**Regra para Finalizados:** um atendimento é considerado finalizado quando seu status for 5, 10, 12, 14 ou 19.
 
-```sql
--- Finalizados (para contagem de finalizados e Estoque por período):
-WHERE situacao_atendimento_id IN (5, 10, 12, 14, 19)
-
--- Excluídos do Acumulado (tudo que "saiu da fila"):
-WHERE situacao_atendimento_id NOT IN (9, 10, 12, 14, 19)
-```
+**Regra para Acumulado:** um atendimento ainda está "na fila" quando seu status for qualquer valor diferente de 9, 10, 12, 14 e 19.
 
 ---
 
 ## 3. Seção: Análise Mensal dos Atendimentos
 
-**Localização no frontend:** `bi-sas-datahub-frontend/src/views/dashboard/index.js` — linha 164
-
-**Endpoint backend:** `GET /indices/home`
-
-**Use case:** `bi-sas-datahub-backend/src/app/useCases/HomeIndices/home-indices-use-case.ts`
-
-Esta seção exibe **6 cartões** em um carrossel (Swiper), todos referentes aos **últimos 30 dias**, com comparativo ao período anterior (30–60 dias atrás).
+Esta seção exibe **6 cartões** em um carrossel, todos referentes aos **últimos 30 dias**, com comparativo ao período anterior (de 60 a 30 dias atrás). Não possui filtros — os valores são fixos e calculados automaticamente ao carregar a página.
 
 ---
 
 ### Indicador 1: Duração Média
 
-**O que é:** Tempo médio, em minutos, que os atendimentos levam para serem concluídos.
+**O que é:** Tempo médio, em minutos, que os atendimentos levam desde a abertura até a conclusão.
 
-**Proposta:** Monitorar a eficiência operacional da equipe de suporte. Uma duração crescente pode indicar aumento na complexidade dos atendimentos ou gargalos no processo.
+**Proposta no projeto:** Monitorar a eficiência operacional da equipe. Uma duração crescente pode indicar aumento na complexidade dos chamados ou gargalos no processo de resolução.
 
-**Campo de dados:** `dataDashboard.averageServiceTime`
+**Como é gerado:** O sistema calcula a média do campo `tempo_atendimento_int` para todos os atendimentos abertos nos últimos 30 dias. São excluídos os registros sem duração registrada e os atendimentos com duração superior a 210 minutos, que são considerados outliers (dados atípicos que distorceriam a média).
 
-**Regras de negócio:**
-- Considera apenas os últimos **30 dias** (`data_atendimento >= current_date - 30 dias`)
-- **Exclui** atendimentos com duração acima de **210 minutos** (outliers)
-- **Exclui** atendimentos com `tempo_atendimento_int = null`
-- **Não exclui** atendimentos por canal — mas atendimentos via ligação tipicamente não possuem `tempo_atendimento_int`
+**Calculado a partir de outros indicadores?** Não. É um cálculo direto sobre os dados brutos.
 
-**SQL gerado:**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 33–44
-
-SELECT AVG(tempo_atendimento_int) as avg
-FROM services_info
-WHERE tempo_atendimento_int IS NOT NULL
-  AND tempo_atendimento_int <= 210
-  AND data_atendimento >= (current_date - interval '30' day);
-```
-
-**Calculado a partir de outros indicadores?** Não. Cálculo direto do banco.
-
-**GrowthBadge:** Sim. Compara com período anterior (60→30 dias atrás).
-
-```sql
--- Período anterior (para crescimento):
-SELECT AVG(tempo_atendimento_int) as avg
-FROM services_info
-WHERE tempo_atendimento_int <= 210
-  AND data_atendimento BETWEEN now() - interval '60' day AND now() - interval '30' day;
-```
+**Comparativo de crescimento:** Sim. O badge exibido ao lado do valor compara a duração média dos últimos 30 dias com a do período anterior (entre 60 e 30 dias atrás), calculado como variação percentual.
 
 ---
 
 ### Indicador 2: Nota Média
 
-**O que é:** Média das notas de avaliação dadas pelos clientes ao atendimento, em uma escala de **1 a 5 estrelas**.
+**O que é:** Média das notas de avaliação dadas pelos clientes aos atendimentos, em uma escala de 1 a 5 estrelas.
 
-**Proposta:** Medir a satisfação dos clientes com os atendimentos realizados. Indicador de qualidade percebida.
+**Proposta no projeto:** Medir a satisfação dos clientes. É o principal indicador de qualidade percebida do suporte prestado.
 
-**Campo de dados:** `dataDashboard.last30DaysAverageRates`
+**Como é gerado:** O sistema calcula a média das notas (`atendimento_nota`) dos atendimentos abertos nos últimos 31 dias, ignorando registros sem nota e registros com nota igual a zero. O tooltip exibe também o percentual de atendimentos que foram avaliados em relação ao total histórico.
 
-**Regras de negócio:**
-- Considera apenas atendimentos dos últimos **31 dias** (`data_atendimento >= current_date - 31 dias`)
-- **Exclui** notas nulas (`atendimento_nota IS NOT NULL`)
-- **Exclui** notas iguais a zero (`atendimento_nota > 0`)
-- Exibe também o **percentual de atendimentos avaliados** (`servicesRatedPercent`)
+**Calculado a partir de outros indicadores?** Não. É um cálculo direto sobre os dados brutos.
 
-**SQL gerado:**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 74–84
-
-SELECT AVG(atendimento_nota)
-FROM services_info
-WHERE data_atendimento >= current_date - interval '31' day
-  AND atendimento_nota IS NOT NULL
-  AND atendimento_nota > 0;
-```
-
-**Percentual de avaliados (exibido no tooltip):**
-
-```sql
--- linhas 63–71
-SELECT (
-  COUNT(CASE WHEN atendimento_nota IS NOT NULL AND atendimento_nota > 0 THEN 1 END)
-  * 100.0 / COUNT(*)
-) AS percent
-FROM services_info;
--- Nota: sem filtro de data — considera todo o histórico
-```
-
-**Calculado a partir de outros indicadores?** Não. Cálculo direto do banco.
-
-**GrowthBadge:** Sim. Compara com período anterior.
+**Comparativo de crescimento:** Sim. Compara a nota média dos últimos 30 dias com a do período anterior.
 
 ---
 
 ### Indicador 3: Atendimentos Mensais
 
-**O que é:** Quantidade de atendimentos **abertos/criados** nos últimos 30 dias.
+**O que é:** Quantidade total de atendimentos **abertos/criados** nos últimos 30 dias, independentemente do status atual.
 
-**Proposta:** Medir o volume de demanda recebida pela equipe no período. Base para cálculo do Estoque.
+**Proposta no projeto:** Medir o volume de demanda recebida pela equipe no período. Serve de base para o cálculo do Estoque Mensal.
 
-**Campo de dados:** `dataDashboard.last30DaysServicesQuantity`
+**Como é gerado:** Contagem simples de todos os registros em que a data de abertura (`data_atendimento`) está dentro dos últimos 31 dias. Não aplica nenhum filtro de status nem de canal.
 
-**Regras de negócio:**
-- Conta todos os registros com `data_atendimento >= current_date - 31 dias`
-- **Não filtra** por status — conta independente do estado atual
-- **Não filtra** por canal
+**Calculado a partir de outros indicadores?** Não. Contagem direta.
 
-**SQL gerado:**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 98–106
-
-SELECT COUNT(*)
-FROM services_info
-WHERE data_atendimento >= current_date - interval '31' day;
-```
-
-**Calculado a partir de outros indicadores?** Não. Cálculo direto do banco.
-
-**GrowthBadge:** Sim. Compara com período anterior.
+**Comparativo de crescimento:** Sim. Compara o volume do mês atual com o do mês anterior.
 
 ---
 
@@ -223,13 +95,9 @@ WHERE data_atendimento >= current_date - interval '31' day;
 
 **O que é:** Quantidade de atendimentos **concluídos** nos últimos 30 dias.
 
-**Proposta:** Medir a capacidade de resolução da equipe. Em conjunto com "Atendimentos Mensais", determina se a equipe está dando vazão à demanda.
+**Proposta no projeto:** Medir a capacidade de resolução da equipe. Em conjunto com "Atendimentos Mensais", permite avaliar se a equipe está conseguindo dar vazão à demanda recebida.
 
-**Campo de dados:** `dataDashboard.last30DaysFinishedServicesQuantity`
-
-**O que são atendimentos Finalizados?**
-
-São atendimentos que possuem `data_finalizacao_atendimento` nos últimos 31 dias **E** cujo status (`situacao_atendimento_id`) pertence ao conjunto de estados finais:
+**O que são atendimentos Finalizados?** São atendimentos cuja **data de conclusão** (`data_finalizacao_atendimento`) está dentro dos últimos 31 dias **e** cujo status (`situacao_atendimento_id`) pertence ao conjunto de estados finais: 5, 10, 12, 14 ou 19.
 
 | Status ID | Significado |
 |-----------|------------|
@@ -239,192 +107,91 @@ São atendimentos que possuem `data_finalizacao_atendimento` nos últimos 31 dia
 | 14 | Encerrado (variante) |
 | 19 | Concluído definitivo |
 
-**SQL gerado:**
+**Como é gerado:** Contagem de atendimentos que satisfazem ambas as condições acima.
 
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 153–162
+> **Atenção:** Este indicador usa a **data de conclusão** como referência, não a data de abertura. Isso significa que um atendimento aberto há 3 meses e finalizado ontem é contabilizado aqui.
 
-SELECT COUNT(*)
-FROM services_info
-WHERE data_finalizacao_atendimento >= current_date - interval '31' day
-  AND situacao_atendimento_id IN (5, 10, 12, 14, 19);
-```
+**Calculado a partir de outros indicadores?** Não. Contagem direta com filtros de data e status.
 
-> **Atenção:** Usa `data_finalizacao_atendimento` (data de conclusão), não `data_atendimento` (data de abertura). Isso significa que um atendimento aberto há 3 meses, mas finalizado ontem, **é contabilizado** aqui.
-
-**Calculado a partir de outros indicadores?** Não. Cálculo direto do banco.
-
-**GrowthBadge:** Sim. Compara com período anterior.
+**Comparativo de crescimento:** Sim. Compara o total de finalizados do mês atual com o do período anterior.
 
 ---
 
 ### Indicador 5: Estoque Mensal
 
-**O que é:** Saldo de atendimentos **não finalizados** do período — o que "sobrou" sem resolução nos últimos 30 dias.
+**O que é:** Saldo de atendimentos **não resolvidos** dentre os abertos nos últimos 30 dias. Representa o que "sobrou sem resolução" no período.
 
-**Proposta:** Medir a pendência acumulada no período. Se positivo, indica que entraram mais atendimentos do que foram resolvidos. É o principal indicador de pressão operacional.
+**Proposta no projeto:** Medir a pressão operacional do período. Um valor positivo indica que mais atendimentos entraram do que foram resolvidos; um valor negativo ou zero indica que a equipe zerou ou reduziu a pendência.
 
-**Campo de dados:** `dataDashboard.last30DaysStock`
+**Como é gerado:** É calculado subtraindo, do total de atendimentos abertos nos últimos 31 dias, a quantidade de atendimentos que foram **abertos nesse mesmo período e já estão finalizados**.
 
-**É calculado a partir de outros indicadores? SIM.**
+A diferença em relação ao indicador "Finalizados Mensais" está na **data usada como base**:
 
-```
-Estoque Mensal = Atendimentos Mensais − Finalizados (base de abertura)
-```
+| | Finalizados Mensais | Base do Estoque Mensal |
+|-|---------------------|------------------------|
+| Data de referência | Data de conclusão | Data de abertura |
+| Pergunta respondida | Quantos foram concluídos nos últimos 30 dias? | Dos abertos nos últimos 30 dias, quantos já foram concluídos? |
 
-Mais precisamente:
+Dessa forma, o Estoque garante que a comparação é feita entre atendimentos do **mesmo período de entrada**, tornando o saldo mais fiel à realidade operacional do mês.
 
-```typescript
-// bi-sas-datahub-backend/src/app/useCases/HomeIndices/home-indices-use-case.ts
-// linha 141 e 168
+**Calculado a partir de outros indicadores? Sim.**
 
-const last30DaysStock =
-  Number(last30DaysServicesQuantity)           // Atendimentos abertos nos últimos 31 dias
-  - Number(last30DaysFinishedServicesQuantityStock); // Finalizados que foram ABERTOS nos últimos 31 dias
-```
+> Estoque Mensal = Atendimentos Mensais − Finalizados abertos no mesmo período
 
-**Diferença crítica entre `Finalizados Mensais` e `Finalizados para Estoque`:**
-
-| | Finalizados Mensais | Finalizados para Estoque |
-|-|---------------------|--------------------------|
-| Data usada | `data_finalizacao_atendimento` | `data_atendimento` |
-| Pergunta respondida | "Quantos foram concluídos nos últimos 30 dias?" | "Dos abertos nos últimos 30 dias, quantos já foram concluídos?" |
-
-**SQL dos "Finalizados para Estoque" (denominador do cálculo):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 164–173
-
-SELECT COUNT(1)
-FROM services_info
-WHERE situacao_atendimento_id IN (5, 10, 12, 14, 19)
-  AND data_atendimento::date >= (current_date - interval '31 days')
-  AND data_atendimento::date <= current_date;
--- Usa DATA DE ABERTURA para garantir que estamos comparando
--- atendimentos do mesmo período
-```
-
-**GrowthBadge:** Sim. Compara estoque atual com estoque do período anterior.
-
-```typescript
-// home-indices-use-case.ts — linha 142
-const previous30DaysIntervalStock =
-  Number(previous30DaysIntervalServicesQuantity ?? 0)
-  - Number(previous30DaysIntervalFinishedServicesQuantity ?? 0);
-```
+**Comparativo de crescimento:** Sim. Compara o estoque do mês atual com o do período anterior (ambos calculados com a mesma lógica de data de abertura).
 
 ---
 
 ### Indicador 6: Total Acumulado
 
-**O que é:** Total de atendimentos **em aberto em todo o histórico**, sem filtro de data. Representa o "passivo" completo da equipe.
+**O que é:** Total de atendimentos **ainda em aberto em todo o histórico**, sem qualquer filtro de data. Representa o "passivo" completo da equipe desde o início dos registros.
 
-**Proposta:** Dar visibilidade ao tamanho da fila histórica pendente — o quanto de trabalho existe acumulado independentemente do período recente.
+**Proposta no projeto:** Dar visibilidade à fila histórica pendente — o quanto de trabalho acumulado existe independentemente do período recente.
 
-**Campo de dados:** `dataDashboard.totalAccumulatedServices`
+**Como é gerado:** Contagem de todos os atendimentos cujo status não é nenhum dos estados de encerramento (9, 10, 12, 14 ou 19), sem filtro de data. Inclui atendimentos de qualquer época ainda sem resolução.
 
-**É calculado a partir de outros indicadores?** Não. Cálculo direto do banco, mas com lógica diferente.
+**Calculado a partir de outros indicadores?** Não. Contagem direta sobre todo o histórico.
 
-**O que são atendimentos no Acumulado?**
-
-Qualquer atendimento cujo status **não** seja um dos estados de "saída da fila":
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts
--- linhas 346–355
-
-SELECT COUNT(*) AS quantity
-FROM services_info
-WHERE situacao_atendimento_id NOT IN (9, 10, 12, 14, 19);
--- Não tem filtro de data — considera TODO o histórico
-```
-
-**Diferença do Acumulado vs Finalizados:**
-- Finalizados excluem status `9` mas incluem `5`
-- Acumulado inclui status `5` como pendente (o que parece indicar que status 5 pode ser "em revisão" ou "aguardando")
-
-**GrowthBadge:** **Não possui.** O campo `totalAccumulatedServices` não tem comparativo com período anterior.
+**Comparativo de crescimento:** Não possui. Este indicador não exibe o badge de variação percentual.
 
 ---
 
 ### Taxa de Crescimento (GrowthRate)
 
-Todos os indicadores com `GrowthBadge` (exceto Total Acumulado) calculam a variação percentual entre:
-- **Período atual:** Últimos 30 dias
-- **Período anterior:** Entre 60 e 30 dias atrás
+Todos os cartões — exceto o Total Acumulado — exibem um badge colorido indicando a variação percentual do indicador. Essa variação compara:
 
-**Fórmula:**
+- **Período atual:** Últimos 30 dias (contados da data atual)
+- **Período anterior:** Os 30 dias imediatamente anteriores (entre 60 e 30 dias atrás)
 
-```typescript
-// bi-sas-datahub-backend/src/app/useCases/HomeIndices/home-indices-use-case.ts
-// linhas 12–15
-
-private getGrowthRate(initialValue: number, finalValue: number): number {
-  const growthRate = ((finalValue - initialValue) * 100.0 / initialValue).toFixed(1);
-  return Number(growthRate);
-}
-```
-
-**Aplicação:**
-
-```typescript
-// linhas 144–152
-const stockGrowthRate            = this.getGrowthRate(previous30DaysIntervalStock, last30DaysStock);
-const servicesQuantityGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalServicesQuantity), Number(last30DaysServicesQuantity));
-const averageServiceTimeGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalAverageServiceTime), Number(averageServiceTime));
-const averageRateGrowthRate      = this.getGrowthRate(Number(previous30DaysIntervalAverageRates), Number(last30DaysAverageRates));
-const finishedServicesGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalFinishedServicesQuantity), Number(last30DaysFinishedServicesQuantity));
-```
+**Como é calculada:** A variação é calculada como a diferença entre o valor atual e o valor anterior, dividida pelo valor anterior, expressa em percentual com uma casa decimal. Um badge verde indica crescimento positivo; vermelho indica queda.
 
 ---
 
 ## 4. Seção: Estoque por Ano
 
-**Localização no frontend:** `bi-sas-datahub-frontend/src/components/stockByYear/stockByYear.js`
+Esta seção exibe um **gráfico misto** (colunas e linhas) com 4 séries de dados. Diferente da seção anterior, permite filtragem por produto, canal de atendimento e período.
 
-**Endpoint backend:** `GET /services/new_vs_finished?year=YYYY&channel=X&product=Y`
-
-**Use case:** `bi-sas-datahub-backend/src/app/useCases/new-vs-finished-indice/new-vs-finished-use-case.ts`
-
-Esta seção exibe um **gráfico misto** (colunas + linhas) com 4 séries de dados. O tooltip do gráfico descreve:
-
-> "Total de atendimentos gerados comparado com total de atendimentos finalizados por período."
-
-### Filtros disponíveis no gráfico:
+**Filtros disponíveis:**
 
 | Filtro | Opções |
 |--------|--------|
-| Produto | Todos + lista dinâmica de produtos |
+| Produto | Todos ou um produto específico |
 | Canal | Todos / OS / Chat / Ligação |
-| Período | Semanal / Mensal / Últimos anos / Por ano (2022, 2023, 2024...) |
+| Período | Semanal / Mensal / Últimos anos / Por ano (ex.: 2022, 2023, 2024) |
 
 ---
 
 ### Série 1: Novos
 
-**O que é:** Quantidade de atendimentos **criados/abertos** no período selecionado.
+**O que é:** Quantidade de atendimentos **criados/abertos** no período selecionado, agrupados por dia, mês ou ano conforme o filtro aplicado.
 
-**Proposta:** Mostrar o volume de entrada de demanda. Representa o fluxo de novos atendimentos chegando ao sistema.
+**Proposta no projeto:** Mostrar o volume de entrada de demanda ao longo do tempo. Representa o fluxo de novos atendimentos chegando ao sistema.
 
-**Tipo no gráfico:** Linha (`type: 'line'`)
+**Tipo no gráfico:** Linha.
 
-**É calculado a partir de outros indicadores?** Não. Contagem direta.
+**Como é gerado:** Contagem de atendimentos agrupados pelo período da data de abertura (`data_atendimento`). Quando um ano específico é selecionado, os dados são agrupados mês a mês. Nos demais modos (Semanal, Mensal, Últimos anos), o agrupamento segue a granularidade do período.
 
-**SQL (exemplo para visão mensal por ano):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts
--- linha 92 (getServicesQuantityByMonth)
-
-SELECT COUNT(1) AS quantity,
-       DATE_TRUNC('month', data_atendimento) AS date
-FROM services_info
-WHERE date_part('year', data_atendimento) = :year  -- ex: 2024
--- [+ filtros de canal e produto]
-GROUP BY DATE_TRUNC('month', data_atendimento);
-```
+**Calculado a partir de outros indicadores?** Não. Contagem direta por período.
 
 ---
 
@@ -432,137 +199,45 @@ GROUP BY DATE_TRUNC('month', data_atendimento);
 
 **O que é:** Quantidade de atendimentos **concluídos** no período, agrupados pela data de conclusão.
 
-**Proposta:** Mostrar o fluxo de saída de atendimentos da fila. Em conjunto com "Novos", permite visualizar se a equipe está acompanhando a demanda.
+**Proposta no projeto:** Mostrar o fluxo de saída de atendimentos da fila ao longo do tempo. Em conjunto com "Novos", permite visualizar se a equipe está acompanhando ou ficando para trás na demanda.
 
-**Tipo no gráfico:** Linha (`type: 'line'`)
+**Tipo no gráfico:** Linha.
 
-**É calculado a partir de outros indicadores?** Não. Contagem direta com filtro de status.
+**O que são atendimentos Finalizados aqui?** Atendimentos com status 5, 10, 12, 14 ou 19, agrupados pela data de conclusão (`data_finalizacao_atendimento`).
 
-**O que são atendimentos Finalizados aqui?**
+**Como é gerado:** Contagem de atendimentos finalizados, agrupados pelo período da data de conclusão. A data usada como referência é a de conclusão, e não a de abertura.
 
-Atendimentos com `situacao_atendimento_id IN (5, 10, 12, 14, 19)`, agrupados por `data_finalizacao_atendimento`.
-
-**SQL (exemplo para visão mensal por ano):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts
--- linha 121 (getFinishedServicesQuantityByMonth)
-
-SELECT COUNT(1) AS quantity,
-       DATE_TRUNC('month', data_finalizacao_atendimento) AS date
-FROM services_info
-WHERE situacao_atendimento_id IN (5, 10, 12, 14, 19)
-  AND date_part('year', data_finalizacao_atendimento) = :year  -- ex: 2024
--- [+ filtros de canal e produto]
-GROUP BY DATE_TRUNC('month', data_finalizacao_atendimento);
-```
+**Calculado a partir de outros indicadores?** Não. Contagem direta com filtro de status.
 
 ---
 
 ### Série 3: Estoque
 
-**O que é:** Saldo líquido do período — a diferença entre atendimentos criados e atendimentos finalizados (usando a **data de abertura** como referência).
+**O que é:** Saldo líquido do período — diferença entre atendimentos criados e atendimentos finalizados, usando a **data de abertura** como referência para ambos.
 
-**Proposta:** Mostrar o acúmulo ou redução de trabalho pendente em cada período. Um Estoque positivo indica que a equipe não está conseguindo zerar a fila naquele mês; negativo indicaria que resolveu mais do que entrou.
+**Proposta no projeto:** Mostrar se em cada período a equipe gerou mais pendências ou reduziu a fila. Um valor positivo indica acúmulo; zero ou negativo indica que a equipe conseguiu absorver ou até zerar a demanda.
 
-**Tipo no gráfico:** Coluna (`type: 'column'`)
+**Tipo no gráfico:** Coluna.
 
-**É calculado a partir de outros indicadores? SIM.**
+**Como é gerado:** Para cada ponto no tempo (mês, semana ou ano), o sistema calcula a diferença entre o total de atendimentos abertos naquele período e a quantidade de atendimentos que foram **abertos naquele mesmo período e já estão com status finalizado**. Isso significa que a série Estoque e a série Novos compartilham a mesma base de data (data de abertura), garantindo comparação entre atendimentos do mesmo período.
 
-```typescript
-// bi-sas-datahub-backend/src/app/useCases/new-vs-finished-indice/new-vs-finished-use-case.ts
-// linhas 94–100
+**Calculado a partir de outros indicadores? Sim.**
 
-const stockServicesQuantityByMonthByYear = servicesQuantityByMonth?.map((obj) => {
-  // Para cada mês, busca quantos dos abertos naquele mês estão finalizados
-  const finishedThisMonth = finishedServicesQuantityByMonthStock?.find(
-    finished => new Date(finished.date).toISOString().split('T')[0]
-             == new Date(obj.date).toISOString().split('T')[0]
-  );
-
-  const stock = obj.quantity - (finishedThisMonth?.quantity ?? 0);
-  return { date: obj.date, quantity: stock };
-});
-```
-
-**A base de "Finalizados para Estoque" (`finishedServicesQuantityByMonthStock`):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts
--- linha 151 (getFinishedServicesQuantityByMonthStock)
-
-SELECT COUNT(1) AS quantity,
-       DATE_TRUNC('month', data_atendimento) AS date  -- USA DATA DE ABERTURA
-FROM services_info
-WHERE situacao_atendimento_id IN (5, 10, 12, 14, 19)
-  AND date_part('year', data_atendimento) = :year
--- [+ filtros de canal e produto]
-GROUP BY DATE_TRUNC('month', data_atendimento);
-```
-
-> **Fórmula resumida:** `Estoque[mês] = Novos[mês] - FinalizadosAbertosNaquelesMês[mês]`
+> Estoque[período] = Novos[período] − Finalizados abertos naquele mesmo período
 
 ---
 
 ### Série 4: Acumulado
 
-**O que é:** Total histórico de atendimentos **ainda pendentes** até cada ponto no tempo. É uma série cumulativa que representa o "passivo real" da fila em cada mês.
+**O que é:** Total de atendimentos **ainda pendentes** até cada ponto no tempo — uma visão cumulativa e histórica da fila.
 
-**Proposta:** Mostrar a evolução do backlog total ao longo do tempo. Diferente do Estoque (que é o delta do período), o Acumulado diz quantos atendimentos ao todo ainda estão em aberto naquele momento histórico.
+**Proposta no projeto:** Mostrar a evolução do backlog total da equipe mês a mês. Diferente do Estoque (que é o saldo do período), o Acumulado diz quantos atendimentos ao todo ainda estão em aberto até aquele momento, incluindo atendimentos antigos não resolvidos.
 
-**Tipo no gráfico:** Coluna (`type: 'column'`)
+**Tipo no gráfico:** Coluna.
 
-**É calculado a partir de outros indicadores?** Não diretamente — é uma query especializada.
+**Como é gerado:** Para cada mês M do período selecionado, o sistema conta todos os atendimentos que satisfazem duas condições simultaneamente: foram abertos **até** o mês M (independentemente de quando foram abertos) e ainda **não estão finalizados** (status diferente de 9, 10, 12, 14 e 19). O resultado é uma curva que sobe sempre que a equipe acumula mais do que resolve, e desce quando passa a resolver mais do que entra.
 
-**Lógica do cálculo:**
-
-Para cada mês M no período, o Acumulado conta **todos** os atendimentos que:
-1. Foram abertos **até** o mês M (`data_atendimento <= M`)
-2. **Ainda não foram finalizados** (`situacao_atendimento_id NOT IN (9, 10, 12, 14, 19)`)
-
-**SQL do Acumulado (por mês/ano):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts
--- linha 181 (getAccumulatedServicesQuantityByMonth)
-
-SELECT COUNT(*)::integer AS quantity, m AS date
-FROM services_info
-LEFT JOIN (
-  -- Gera uma linha para cada mês distinto do ano selecionado
-  SELECT DISTINCT DATE_TRUNC('month', data_atendimento) AS m
-  FROM services_info
-  WHERE date_part('year', data_atendimento) = :year
-) months ON m >= data_atendimento   -- Atendimentos abertos ATÉ o mês M
-WHERE situacao_atendimento_id NOT IN (5, 10, 12, 14, 19)  -- Ainda não finalizados
-  AND m IS NOT NULL
--- [+ filtros de canal e produto]
-GROUP BY m;
-```
-
-**SQL do Acumulado (para períodos fixos: semanal, mensal, últimos anos):**
-
-```sql
--- bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts
--- linha 582 (getAccumulatedServicesByFilter)
-
-SELECT COUNT(*)::integer AS quantity, m AS date
-FROM services_info
-LEFT JOIN (
-  SELECT DISTINCT DATE_TRUNC(:type, data_atendimento) AS m
-  FROM services_info
-  WHERE data_atendimento >= current_date - interval ':interval' :type
-) months ON m >= data_atendimento
-WHERE situacao_atendimento_id NOT IN (9, 10, 12, 14, 19)  -- Excluídos da fila
-  AND m IS NOT NULL
-GROUP BY m
-ORDER BY m ASC;
-```
-
-> **Diferença de status entre `getAccumulatedServicesQuantityByMonth` e `getAccumulatedServicesByFilter`:**
-> - Visão por ano usa `NOT IN (5, 10, 12, 14, 19)`
-> - Visões periódicas (semanal/mensal/anos) usam `NOT IN (9, 10, 12, 14, 19)` 
-> Isso significa que status 5 se comporta diferente dependendo do contexto — possível inconsistência a ser revisada.
+**Calculado a partir de outros indicadores?** Não diretamente. É uma consulta especializada que percorre todo o histórico para cada ponto no tempo.
 
 ---
 
@@ -573,86 +248,78 @@ Esta é a distinção mais importante da seção "Estoque por Ano":
 | | Estoque | Acumulado |
 |-|---------|-----------|
 | **O que mede** | Saldo do período (entrada − saída) | Fila pendente total até aquele ponto |
-| **Perspectiva** | Fluxo (delta) | Estado (snapshot histórico) |
-| **Fórmula** | `Novos[mês] − FinalizadosDoMesmo[mês]` | `∑ AbertosAté[mês] onde ainda pendente` |
-| **Crescimento** | Pode ser negativo (bom sinal) | Representa o passivo real |
-| **Pergunta** | "Quantos sobraram sem resolver neste mês?" | "Quantos ao total ainda estão em aberto?" |
+| **Perspectiva** | Fluxo (delta do período) | Estado histórico (snapshot) |
+| **Referência temporal** | Apenas o período selecionado | Todo o histórico até aquele mês |
+| **Pode ser negativo?** | Sim (bom sinal — a equipe resolveu mais do que entrou) | Não (sempre é uma contagem absoluta) |
+| **Pergunta respondida** | "Quantos sobraram sem resolver neste mês?" | "Quantos ao total ainda estão em aberto?" |
 | **Tipo no gráfico** | Coluna | Coluna |
 
 **Exemplo prático:**
 
-```
-Janeiro: 100 novos, 80 finalizados → Estoque = 20
-Fevereiro: 50 novos, 70 finalizados → Estoque = -20 (zerou 20 do estoque anterior + mais 20)
+Supondo que antes de 2024 já havia 960 atendimentos pendentes:
 
-Acumulado Jan: 120 (inclui histórico anterior)
-Acumulado Fev: 100 (120 + 50 novos - 70 finalizados)
-```
+- Janeiro/2024: 210 novos, 190 finalizados → Estoque = 20 | Acumulado = 980
+- Fevereiro/2024: 195 novos, 170 finalizados → Estoque = 25 | Acumulado = 1.005
+- Março/2024: 280 novos, 250 finalizados → Estoque = 30 | Acumulado = 1.035
+
+O Estoque mostra o resultado de cada mês isoladamente. O Acumulado mostra o peso total da fila crescendo ao longo do tempo.
 
 ---
 
 ## 6. Filtros Disponíveis
 
 ### Seção "Análise Mensal dos Atendimentos"
-- **Sem filtros** — os 6 cartões são sempre calculados para os últimos 30 dias, sem possibilidade de filtrar por produto, canal ou período.
+
+Não possui filtros. Os 6 cartões são sempre calculados para os últimos 30 dias e o comparativo é sempre com os 30 dias imediatamente anteriores. Os valores são carregados automaticamente ao acessar a página.
 
 ### Seção "Estoque por Ano"
 
-```javascript
-// bi-sas-datahub-frontend/src/components/stockByYear/stockByYear.js
-// linha 54–56
+O gráfico aceita três filtros combinados, aplicados simultaneamente:
 
-const response = await api.get(
-  `/services/new_vs_finished?year=${dateFilter}&${filtersColumnLineChart}`
-);
-```
+| Filtro | Parâmetro | Valores possíveis |
+|--------|-----------|------------------|
+| Produto | product | Todos ou ID de um produto específico |
+| Canal | channel | Todos, OS, Chat ou Ligação |
+| Período | year | Semanal, Mensal, Últimos anos ou um ano específico (ex.: 2024) |
 
-| Filtro | Parâmetro na API | Valores |
-|--------|-----------------|---------|
-| Produto | `product` | ID numérico do produto |
-| Canal | `channel` | `os`, `chat`, `ligacao` |
-| Período | `year` + visão interna | `2024`, `Semanal`, `Mensal`, `Últimos anos` |
+Quando nenhum filtro é aplicado, o gráfico exibe todos os canais, todos os produtos e o ano configurado como padrão (atualmente 2024).
 
 ---
 
 ## 7. Fluxo de Dados — Arquitetura
 
-```
-Frontend (React)
-└── views/dashboard/index.js
-    ├── GET /indices/home
-    │   └── HomeIndicesController
-    │       └── HomeIndicesUseCase
-    │           ├── ServicesInfoRepository
-    │           │   ├── getAverageServiceTime(30)         → Duração Média
-    │           │   ├── getLast30DaysAverageRates()       → Nota Média
-    │           │   ├── getLast30DaysServicesQuantity()   → Atendimentos Mensais
-    │           │   ├── getLast30DaysFinishedServicesQuantity()      → Finalizados Mensais
-    │           │   ├── getLast30DaysFinishedServicesQuantityStock() → (base do Estoque Mensal)
-    │           │   └── getTotalAccumulatedServices()     → Total Acumulado
-    │           └── [cálculo no use-case]
-    │               └── last30DaysStock = Mensais - FinalizadosStock → Estoque Mensal
-    │
-    └── components/stockByYear/stockByYear.js
-        └── GET /services/new_vs_finished?year=&channel=&product=
-            └── NewVsFinishedController
-                └── NewVsFinishedUseCase
-                    └── ServiceRepository
-                        ├── getServicesQuantityByMonth()             → Novos
-                        ├── getFinishedServicesQuantityByMonth()     → Finalizados (linha)
-                        ├── [cálculo no use-case]
-                        │   └── stockServicesQuantityByMonthByYear   → Estoque (coluna)
-                        └── getAccumulatedServicesQuantityByMonth()  → Acumulado (coluna)
-```
+### Seção "Análise Mensal dos Atendimentos"
 
-### Arquivos principais referenciados:
+Ao carregar a página inicial, o frontend faz uma única requisição ao endpoint `GET /indices/home`. O backend executa todas as consultas em paralelo e retorna um objeto consolidado com todos os valores dos 6 cartões. Os valores de crescimento são calculados no próprio backend antes de serem enviados ao frontend.
+
+| Indicador | Fonte dos dados |
+|-----------|----------------|
+| Duração Média | Média do campo `tempo_atendimento_int` (≤ 210 min, últimos 30 dias) |
+| Nota Média | Média do campo `atendimento_nota` (notas > 0, últimos 31 dias) |
+| Atendimentos Mensais | Contagem por `data_atendimento` (últimos 31 dias) |
+| Finalizados Mensais | Contagem por `data_finalizacao_atendimento` + status finalizado |
+| Estoque Mensal | Calculado: Atendimentos Mensais − Finalizados por data de abertura |
+| Total Acumulado | Contagem histórica com status NOT IN (9, 10, 12, 14, 19) |
+
+### Seção "Estoque por Ano"
+
+O componente StockByYear faz requisições ao endpoint `GET /services/new_vs_finished`, passando os parâmetros de filtro selecionados. O backend retorna séries temporais para cada uma das 4 curvas. A série Estoque é calculada no backend combinando os dados de Novos e Finalizados (pela data de abertura).
+
+| Série | Fonte dos dados |
+|-------|----------------|
+| Novos | Contagem por `data_atendimento`, agrupada pelo período |
+| Finalizados | Contagem por `data_finalizacao_atendimento` + status finalizado |
+| Estoque | Calculado: Novos − Finalizados abertos no mesmo período |
+| Acumulado | Consulta cumulativa: abertos até cada mês com status pendente |
+
+### Arquivos principais:
 
 | Papel | Arquivo |
 |-------|---------|
-| Tela principal | `bi-sas-datahub-frontend/src/views/dashboard/index.js` |
-| Gráfico Estoque por Ano | `bi-sas-datahub-frontend/src/components/stockByYear/stockByYear.js` |
-| Use case — indicadores home | `bi-sas-datahub-backend/src/app/useCases/HomeIndices/home-indices-use-case.ts` |
-| Use case — gráfico estoque | `bi-sas-datahub-backend/src/app/useCases/new-vs-finished-indice/new-vs-finished-use-case.ts` |
-| Repositório — home (Prisma) | `bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts` |
-| Repositório — gráfico (Knex) | `bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts` |
-| Schema do banco | `bi-sas-datahub-backend/prisma/schema.prisma` |
+| Tela principal | bi-sas-datahub-frontend/src/views/dashboard/index.js |
+| Gráfico Estoque por Ano | bi-sas-datahub-frontend/src/components/stockByYear/stockByYear.js |
+| Use case — indicadores home | bi-sas-datahub-backend/src/app/useCases/HomeIndices/home-indices-use-case.ts |
+| Use case — gráfico estoque | bi-sas-datahub-backend/src/app/useCases/new-vs-finished-indice/new-vs-finished-use-case.ts |
+| Repositório — home | bi-sas-datahub-backend/src/app/repositories/implementations/services-info-repository.ts |
+| Repositório — gráfico | bi-sas-datahub-backend/src/app/repositories/implementations/service-repository.ts |
+| Schema do banco | bi-sas-datahub-backend/prisma/schema.prisma |

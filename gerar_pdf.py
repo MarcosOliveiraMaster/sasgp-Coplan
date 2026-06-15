@@ -28,13 +28,13 @@ CSS = """
         content: "Documentação de Indicadores — BI SAS Datahub";
         font-family: 'Segoe UI', Arial, sans-serif;
         font-size: 7.5pt;
-        color: #94a3b8;
+        color: #555555;
     }
     @bottom-right {
         content: "Pág. " counter(page) " de " counter(pages);
         font-family: 'Segoe UI', Arial, sans-serif;
         font-size: 7.5pt;
-        color: #94a3b8;
+        color: #555555;
     }
 }
 
@@ -44,46 +44,46 @@ body {
     font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
     font-size: 9.5pt;
     line-height: 1.65;
-    color: #1e293b;
+    color: #000000;
 }
 
 /* ── Headings ── */
 h1 {
-    font-size: 19pt; font-weight: 700; color: #0f172a;
-    border-bottom: 3px solid #2563eb;
+    font-size: 19pt; font-weight: 700; color: #000000;
+    border-bottom: 3px solid #000000;
     padding-bottom: 8px; margin: 0 0 20px 0;
 }
 h2 {
-    font-size: 13pt; font-weight: 700; color: #1e40af;
-    border-left: 4px solid #3b82f6; padding-left: 10px;
+    font-size: 13pt; font-weight: 700; color: #000000;
+    border-left: 4px solid #000000; padding-left: 10px;
     margin: 26px 0 10px 0; page-break-after: avoid;
 }
 h3 {
-    font-size: 11pt; font-weight: 600; color: #1d4ed8;
+    font-size: 11pt; font-weight: 600; color: #000000;
     margin: 18px 0 6px 0; page-break-after: avoid;
 }
-h4 { font-size: 10pt; font-weight: 600; color: #374151; margin: 12px 0 4px 0; }
+h4 { font-size: 10pt; font-weight: 600; color: #000000; margin: 12px 0 4px 0; }
 
 p   { margin: 0 0 7px 0; }
-strong { color: #0f172a; font-weight: 600; }
+strong { color: #000000; font-weight: 600; }
 
 /* ── Código ── */
 code {
     font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
     font-size: 8pt;
-    background: #f1f5f9; color: #c026d3;
+    background: #f1f5f9; color: #000000;
     padding: 1px 5px; border-radius: 3px; border: 1px solid #e2e8f0;
 }
 pre {
-    background: #0f172a; color: #e2e8f0;
+    background: #f8f8f8; color: #000000;
     border-radius: 6px; padding: 12px 14px;
     margin: 8px 0 12px 0; overflow-x: auto;
     font-family: 'Cascadia Code', 'Fira Code', monospace;
     font-size: 7.6pt; line-height: 1.5;
     page-break-inside: avoid;
-    border-left: 3px solid #3b82f6;
+    border-left: 3px solid #000000;
 }
-pre code { background: transparent; color: #e2e8f0; padding: 0; border: none; }
+pre code { background: transparent; color: #000000; padding: 0; border: none; }
 
 /* ── Tabelas ── */
 table {
@@ -91,15 +91,15 @@ table {
     margin: 10px 0 14px 0; font-size: 8.8pt;
     page-break-inside: avoid;
 }
-thead tr { background: #1e40af; color: #fff; }
+thead tr { background: #333333; color: #fff; }
 thead th { padding: 6px 10px; text-align: left; font-size: 8.5pt; font-weight: 600; }
-tbody tr:nth-child(even) { background: #f8fafc; }
+tbody tr:nth-child(even) { background: #f5f5f5; }
 tbody tr:nth-child(odd)  { background: #fff; }
 tbody td {
-    padding: 5px 10px; border-bottom: 1px solid #e2e8f0;
-    color: #334155; vertical-align: top;
+    padding: 5px 10px; border-bottom: 1px solid #cccccc;
+    color: #000000; vertical-align: top;
 }
-tbody td:first-child { font-weight: 500; color: #1e293b; }
+tbody td:first-child { font-weight: 500; color: #000000; }
 
 /* ── Listas ── */
 ul, ol { margin: 5px 0 8px 0; padding-left: 18px; }
@@ -107,9 +107,9 @@ li { margin-bottom: 2px; }
 
 /* ── Blockquote ── */
 blockquote {
-    background: #fef9c3; border-left: 4px solid #eab308;
+    background: #f5f5f5; border-left: 4px solid #000000;
     margin: 8px 0; padding: 7px 12px;
-    border-radius: 0 4px 4px 0; font-size: 9pt; color: #713f12;
+    border-radius: 0 4px 4px 0; font-size: 9pt; color: #000000;
     page-break-inside: avoid;
 }
 blockquote p { margin: 0; }
@@ -131,7 +131,7 @@ hr { border: none; border-top: 1px solid #e2e8f0; margin: 18px 0; }
 .screenshot-caption {
     text-align: center;
     font-size: 8pt;
-    color: #64748b;
+    color: #444444;
     margin-top: 4px;
     font-style: italic;
 }
