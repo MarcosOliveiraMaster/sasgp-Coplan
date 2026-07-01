@@ -7,7 +7,10 @@ class HomeIndicesController {
   ) {}
 
   async handler(req: Request, res: Response) {
-    const homeServicesIndices = await this.homeServicesIndicesUseCase.execute();
+    const { channel } = req.query;
+    const homeServicesIndices = await this.homeServicesIndicesUseCase.execute(
+      channel as string | undefined,
+    );
 
     return res.status(200).json(homeServicesIndices);
   }

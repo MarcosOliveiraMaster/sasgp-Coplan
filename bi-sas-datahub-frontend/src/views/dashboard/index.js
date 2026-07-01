@@ -19,7 +19,7 @@ import { FaBoxes } from 'react-icons/fa';
 // Import selectors & action from setting store
 import * as SettingSelector from '../../store/setting/selectors';
 //components
-import { Row, Col, Card, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { Row, Col, Card, OverlayTrigger, Tooltip, Dropdown, Button } from 'react-bootstrap';
 import CountUp from 'react-countup';
 import CustomTooltip from '../../components/customTooltip/CustomTooltip';
 import ReactPlaceholder from 'react-placeholder';
@@ -46,6 +46,7 @@ const Index = memo((props) => {
 	const [servicesQuantities, setServicesQuantities] = useState();
 	const [queryMethods, setQueryMethods] = useState();
 	//others
+	const [homeChannelFilter, setHomeChannelFilter] = useState(null);
 	const [servicesFilters, setServicesFilters] = useState({});
 	const [servicesChannelFilter, setServicesChannelFilter] = useState('Todos');
 	const [servicesProductFilter, setServicesProductFilter] = useState('Todos');
@@ -54,10 +55,11 @@ const Index = memo((props) => {
 
 	//Pega os dados e armazena no sessionstorage
 	const { data: getDataDash } = useQuery(
-		['dataDash'],
+		['dataDash', homeChannelFilter],
 		async () => {
 			setLoading(true);
-			const response = await api('/indices/home');
+			const channelParam = homeChannelFilter ? `?channel=${homeChannelFilter}` : '';
+			const response = await api(`/indices/home${channelParam}`);
 
 			setDataDashboard(response?.data);
 
@@ -160,9 +162,30 @@ const Index = memo((props) => {
 				<Row className='row-cols-1'>
 					<div className='overflow-hidden d-slider1 ' data-aos='fade-up' data-aos-delay='700'>
 						<Card>
-							<Card.Header>
-								<h5>Análise Mensal dos Atendimentos</h5>
-								<span className='text-muted'>(30 dias)</span>
+							<Card.Header className='d-flex justify-content-between align-items-center flex-wrap'>
+								<div>
+									<h5 className='mb-0'>Análise Mensal dos Atendimentos</h5>
+									<span className='text-muted'>(30 dias)</span>
+								</div>
+								<div className='d-flex align-items-center' style={{ zIndex: '9999' }}>
+									<Dropdown>
+										<b>Canal: </b>
+										<Dropdown.Toggle
+											as={Button}
+											variant='text-gray'
+											type='button'
+											id='dropdownMensalChannel'
+										>
+											{{ os: 'OS', chat: 'Chat', ligacao: 'Ligação' }[homeChannelFilter] ?? 'Todos'}
+										</Dropdown.Toggle>
+										<Dropdown.Menu>
+											<Dropdown.Item onClick={() => setHomeChannelFilter(null)}>Todos</Dropdown.Item>
+											<Dropdown.Item onClick={() => setHomeChannelFilter('os')}>OS</Dropdown.Item>
+											<Dropdown.Item onClick={() => setHomeChannelFilter('chat')}>Chat</Dropdown.Item>
+											<Dropdown.Item onClick={() => setHomeChannelFilter('ligacao')}>Ligação</Dropdown.Item>
+										</Dropdown.Menu>
+									</Dropdown>
+								</div>
 							</Card.Header>
 							<Card.Body>
 								<Swiper

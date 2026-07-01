@@ -14,7 +14,9 @@ class HomeIndicesUseCase {
     return Number(growthRate);
   }
 
-  async execute() {
+  async execute(channel?: string) {
+    const activeChannel = channel && channel !== 'Todos' ? channel : undefined;
+
     const [
       averageServiceTime,
       previous30DaysIntervalAverageServiceTime,
@@ -72,6 +74,39 @@ class HomeIndicesUseCase {
       this.servicesInfoRepository.getServicesByChannelWithCalls(),
       this.servicesInfoRepository.getTotalAccumulatedServices()
     ]);
+
+    // Mutable metrics — overridden when a canal filter is active
+    let filteredLast30DaysServicesQuantity = Number(last30DaysServicesQuantity);
+    let filteredPrevious30DaysIntervalServicesQuantity = Number(previous30DaysIntervalServicesQuantity);
+    let filteredLast30DaysFinishedServicesQuantity = Number(last30DaysFinishedServicesQuantity);
+    let filteredLast30DaysFinishedServicesQuantityStock = Number(last30DaysFinishedServicesQuantityStock);
+    let filteredPrevious30DaysIntervalFinishedServicesQuantity = Number(previous30DaysIntervalFinishedServicesQuantity);
+    let filteredTotalAccumulatedServices = totalAccumulatedServices;
+
+    if (activeChannel) {
+      const [
+        channelServicesByDay,
+        channelFinishedServicesByDay,
+        channelFinishedServicesStockByDay,
+        channelPrev30Services,
+        channelPrev30FinishedServices,
+        channelAccumulated,
+      ] = await Promise.all([
+        this.servicesRepository.getLast30DaysServicesQuantityByDay(activeChannel),
+        this.servicesRepository.getLast30DaysFinishedServicesQuantityByDay(activeChannel),
+        this.servicesRepository.getLast30DaysFinishedServicesQuantityByDayStock(activeChannel),
+        this.servicesRepository.getPrevious30DaysIntervalServicesQuantityByChannel(activeChannel),
+        this.servicesRepository.getPrevious30DaysIntervalFinishedServicesQuantityByChannel(activeChannel),
+        this.servicesRepository.getTotalAccumulatedServices(activeChannel),
+      ]);
+
+      filteredLast30DaysServicesQuantity = channelServicesByDay?.reduce((s, d) => s + Number(d.quantity), 0) ?? 0;
+      filteredLast30DaysFinishedServicesQuantity = channelFinishedServicesByDay?.reduce((s, d) => s + Number(d.quantity), 0) ?? 0;
+      filteredLast30DaysFinishedServicesQuantityStock = channelFinishedServicesStockByDay?.reduce((s, d) => s + Number(d.quantity), 0) ?? 0;
+      filteredPrevious30DaysIntervalServicesQuantity = Number(channelPrev30Services);
+      filteredPrevious30DaysIntervalFinishedServicesQuantity = Number(channelPrev30FinishedServices);
+      filteredTotalAccumulatedServices = channelAccumulated;
+    }
 
     const employeesBySector = employeesBySectorObj?.map(obj => {
       return { sector: obj.descSetor, quantity: obj._count.descSetor };
@@ -138,40 +173,40 @@ class HomeIndicesUseCase {
       return { channel: obj.channel, quantity: Number(obj.quantity) };
     } );
 
-    const last30DaysStock = (Number(last30DaysServicesQuantity) ?? 0) - (Number(last30DaysFinishedServicesQuantityStock) ?? 0);
-    const previous30DaysIntervalStock = (Number(previous30DaysIntervalServicesQuantity ?? 0) - Number(previous30DaysIntervalFinishedServicesQuantity ?? 0));
+    const last30DaysStock = filteredLast30DaysServicesQuantity - filteredLast30DaysFinishedServicesQuantityStock;
+    const previous30DaysIntervalStock = filteredPrevious30DaysIntervalServicesQuantity - filteredPrevious30DaysIntervalFinishedServicesQuantity;
 
     const stockGrowthRate = this.getGrowthRate(previous30DaysIntervalStock, last30DaysStock);
 
-    const servicesQuantityGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalServicesQuantity), Number(last30DaysServicesQuantity));
+    const servicesQuantityGrowthRate = this.getGrowthRate(filteredPrevious30DaysIntervalServicesQuantity, filteredLast30DaysServicesQuantity);
 
     const averageServiceTimeGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalAverageServiceTime), Number(averageServiceTime));
 
     const averageRateGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalAverageRates), Number(last30DaysAverageRates));
 
-    const finishedServicesGrowthRate = this.getGrowthRate(Number(previous30DaysIntervalFinishedServicesQuantity), Number(last30DaysFinishedServicesQuantity));
+    const finishedServicesGrowthRate = this.getGrowthRate(filteredPrevious30DaysIntervalFinishedServicesQuantity, filteredLast30DaysFinishedServicesQuantity);
 
     return {
       averageServiceTime: Number(averageServiceTime).toFixed(1),
       averageServiceTimeGrowthRate,
       servicesRatedPercent: Number(servicesRatedPercent).toFixed(1),
-      last30DaysServicesQuantity: Number(last30DaysServicesQuantity),
+      last30DaysServicesQuantity: filteredLast30DaysServicesQuantity,
       servicesQuantityGrowthRate,
       last7DaysServicesQuantity: Number(last7DaysServicesQuantity),
       last12MonthsServicesQuantity: Number(last12MonthsServicesQuantity),
-      last30DaysFinishedServicesQuantity: Number(last30DaysFinishedServicesQuantity),
+      last30DaysFinishedServicesQuantity: filteredLast30DaysFinishedServicesQuantity,
       finishedServicesGrowthRate,
       last7DaysFinishedServicesQuantity: Number(last7DaysFinishedServicesQuantity),
       last12MonthsFinishedServicesQuantity: Number(last12MonthsFinishedServicesQuantity),
       activeEmployees,
       averageIncome: Number(averageIncome).toFixed(2),
-      last30DaysStock: (Number(last30DaysServicesQuantity) ?? 0) - (Number(last30DaysFinishedServicesQuantityStock) ?? 0),
+      last30DaysStock,
       stockGrowthRate,
       last7DaysStock: (Number(last7DaysServicesQuantity) ?? 0) - (Number(last7DaysFinishedServicesQuantity) ?? 0),
       last12MonthsStock: (Number(last12MonthsServicesQuantity) ?? 0) - (Number(last12MonthsFinishedServicesQuantity) ?? 0),
       last30DaysAverageRates: Number(last30DaysAverageRates).toFixed(1),
       averageRateGrowthRate,
-      totalAccumulatedServices,
+      totalAccumulatedServices: filteredTotalAccumulatedServices,
       last30DaysServicesQuantityByDay,
       last30DaysFinishedServicesQuantityByDay,
       last30DaysServicesStockByDay,

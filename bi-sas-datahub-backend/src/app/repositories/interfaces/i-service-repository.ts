@@ -36,6 +36,10 @@ interface IServiceRepository {
   getLast12MonthsFinishedServicesQuantityByMonthStock(channel?: string, product?: number): Promise<DateGroupBy[] | null>
   getLast3YearsFinishedServicesQuantityByYearStock(channel?: string, product?: number): Promise<DateGroupBy[] | null>
   getFinishedServicesQuantityByMonthStock(year: number, channel?: string, product?: number): Promise<DateGroupBy[] | null>
+  getPrevious30DaysIntervalServicesQuantityByChannel(channel?: string): Promise<number | null>
+  getPrevious30DaysIntervalFinishedServicesQuantityByChannel(channel?: string): Promise<number | null>
+  getStockOsList(type: 'new' | 'finished' | 'stock' | 'accumulated', initialDate: string, finalDate: string, channel?: string, product?: number, page?: number, limit?: number, search?: string, atendente?: string, cliente?: string): Promise<{ data: any[]; total: number } | null>
+  getStockOsGroupBy(type: 'new' | 'finished' | 'stock' | 'accumulated', initialDate: string, finalDate: string, groupBy: 'responsavel' | 'cliente', channel?: string, product?: number, metric?: 'count' | 'sum_time'): Promise<{ name: string; value: number }[] | null>
 }
 
 export { IServiceRepository };

@@ -844,6 +844,166 @@ class ServiceRepository implements IServiceRepository {
     return result;
   }
 
+  async getPrevious30DaysIntervalServicesQuantityByChannel(channel?: string): Promise<number | null> {
+    const query = internalDB_v2.table('services_info').count('* as count');
+    query.whereRaw("data_atendimento between now() - interval '60 days' and now() - interval '30 days'");
+    if (channel) {
+      query.whereRaw(`lower(canal_atendimento) = lower('${channel}')`);
+    }
+    const result: any = await query;
+    return result[0].count as number;
+  }
+
+  async getPrevious30DaysIntervalFinishedServicesQuantityByChannel(channel?: string): Promise<number | null> {
+    const query = internalDB_v2.table('services_info').count('* as count');
+    query.whereIn('situacao_atendimento_id', [5, 10, 14, 19]);
+    query.whereRaw("data_atendimento between now() - interval '60 days' and now() - interval '30 days'");
+    if (channel) {
+      query.whereRaw(`lower(canal_atendimento) = lower('${channel}')`);
+    }
+    const result: any = await query;
+    return result[0].count as number;
+  }
+
+  async getStockOsList(
+    type: 'new' | 'finished' | 'stock' | 'accumulated',
+    initialDate: string,
+    finalDate: string,
+    channel?: string,
+    product?: number,
+    page = 1,
+    limit = 5,
+    search?: string,
+    atendente?: string,
+    cliente?: string,
+  ): Promise<{ data: any[]; total: number } | null> {
+    const finishedStatuses = [5, 10, 12, 14, 19];
+
+    const buildBase = () => {
+      const q = internalDB_v2.table('services_info')
+        .leftJoin('coplan_cliente_info', 'coplan_cliente_info.id', 'services_info.cliente_id');
+
+      switch (type) {
+      case 'new':
+        q.whereRaw(`services_info.data_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+        break;
+      case 'finished':
+        q.whereRaw(`services_info.data_finalizacao_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+        q.whereIn('services_info.situacao_atendimento_id', finishedStatuses);
+        break;
+      case 'stock':
+        q.whereRaw(`services_info.data_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+        q.whereNotIn('services_info.situacao_atendimento_id', finishedStatuses);
+        break;
+      case 'accumulated':
+        q.whereRaw(`services_info.data_atendimento::date <= to_date('${finalDate}', 'yyyy-mm-dd')`);
+        q.whereNotIn('services_info.situacao_atendimento_id', finishedStatuses);
+        break;
+      }
+
+      if (channel) {
+        q.whereRaw(`lower(services_info.canal_atendimento) = lower('${channel}')`);
+      }
+
+      if (product) {
+        q.whereRaw(`services_info.produto_id = '${product}'`);
+      }
+
+      if (search) {
+        q.whereRaw('services_info.id::text like ? || \'%\'', [search]);
+      }
+
+      if (atendente) {
+        q.whereRaw('lower(services_info.nome_atendente) = lower(?)', [atendente]);
+      }
+
+      if (cliente) {
+        q.whereRaw('lower(coplan_cliente_info.nome_cliente) = lower(?)', [cliente]);
+      }
+
+      return q;
+    };
+
+    const countResult: any = await buildBase().count('services_info.id as total').first();
+    const total = Number(countResult?.total ?? 0);
+
+    const data = await buildBase()
+      .select([
+        'services_info.id',
+        'services_info.nome_atendente',
+        'services_info.situacao_atendimento',
+        'services_info.situacao_atendimento_id',
+        'services_info.data_atendimento',
+        'services_info.data_finalizacao_atendimento',
+        'coplan_cliente_info.nome_cliente',
+      ])
+      .orderBy('services_info.data_atendimento', 'desc')
+      .limit(limit)
+      .offset((page - 1) * limit);
+
+    return { data: data as any[], total };
+  }
+
+  async getStockOsGroupBy(
+    type: 'new' | 'finished' | 'stock' | 'accumulated',
+    initialDate: string,
+    finalDate: string,
+    groupBy: 'responsavel' | 'cliente',
+    channel?: string,
+    product?: number,
+    metric: 'count' | 'sum_time' = 'count',
+  ): Promise<{ name: string; value: number }[] | null> {
+    const finishedStatuses = [5, 10, 12, 14, 19];
+
+    const q = internalDB_v2.table('services_info')
+      .leftJoin('coplan_cliente_info', 'coplan_cliente_info.id', 'services_info.cliente_id');
+
+    switch (type) {
+    case 'new':
+      q.whereRaw(`services_info.data_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+      break;
+    case 'finished':
+      q.whereRaw(`services_info.data_finalizacao_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+      q.whereIn('services_info.situacao_atendimento_id', finishedStatuses);
+      break;
+    case 'stock':
+      q.whereRaw(`services_info.data_atendimento::date between to_date('${initialDate}', 'yyyy-mm-dd') and to_date('${finalDate}', 'yyyy-mm-dd')`);
+      q.whereNotIn('services_info.situacao_atendimento_id', finishedStatuses);
+      break;
+    case 'accumulated':
+      q.whereRaw(`services_info.data_atendimento::date <= to_date('${finalDate}', 'yyyy-mm-dd')`);
+      q.whereNotIn('services_info.situacao_atendimento_id', finishedStatuses);
+      break;
+    }
+
+    if (channel) {
+      q.whereRaw(`lower(services_info.canal_atendimento) = lower('${channel}')`);
+    }
+
+    if (product) {
+      q.whereRaw(`services_info.produto_id = '${product}'`);
+    }
+
+    const nameColumn = groupBy === 'responsavel'
+      ? 'services_info.nome_atendente'
+      : 'coplan_cliente_info.nome_cliente';
+
+    const valueExpr = metric === 'sum_time'
+      ? `coalesce(sum(case when services_info.data_atendimento is not null and services_info.data_finalizacao_atendimento is not null and services_info.data_finalizacao_atendimento > services_info.data_atendimento then extract(epoch from (services_info.data_finalizacao_atendimento - services_info.data_atendimento)) / 60 else 0 end), 0)`
+      : 'count(*)';
+
+    q.whereNotNull(nameColumn)
+      .select([
+        internalDB_v2.raw(`${nameColumn} as name`),
+        internalDB_v2.raw(`${valueExpr} as value`),
+      ])
+      .groupByRaw(nameColumn)
+      .orderByRaw('value desc');
+
+    const result = await q;
+    return result as { name: string; value: number }[];
+  }
+
 }
 
 export { ServiceRepository };

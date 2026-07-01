@@ -9,6 +9,8 @@ import { servicesQuantitiesByProductController } from '../useCases/services-quan
 import { clientServiceIndicesController } from '../useCases/client-services-indices';
 import { fluxogramController } from '../useCases/fluxogram';
 import { servicesQuantityByUserTypeController } from '../useCases/services-quantity-by-user-type';
+import { stockOsListController } from '../useCases/stock-os-list';
+import { stockOsGroupByController } from '../useCases/stock-os-group-by';
 
 const serviceRoutes = Router();
 
@@ -50,6 +52,14 @@ serviceRoutes.get('/services/quantities/status', (request: Request, response: Re
 
 serviceRoutes.get('/services/quantities/user/types', (request: Request, response: Response) => {
   return servicesQuantityByUserTypeController.handler(request, response);
+});
+
+serviceRoutes.get('/services/os/list', (request: Request, response: Response) => {
+  return stockOsListController.handler(request, response);
+});
+
+serviceRoutes.get('/services/os/group-by', (request: Request, response: Response) => {
+  return stockOsGroupByController.handler(request, response);
 });
 
 export { serviceRoutes };
